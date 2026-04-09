@@ -1,11 +1,11 @@
 {
-	"name": "manticoresoftware/buddy-plugin-template",
-	"description": "The Buddy template handler plugin",
+	"name": "dmi3x3/buddy-plugin-show-indexer",
+	"description": "remote indexer execution for manticoresearch",
 	"type": "library",
 	"license": "GPL-2.0-or-later",
 	"autoload": {
 		"psr-4": {
-			"Manticoresearch\\Buddy\\Plugin\\Template\\": "src/"
+			"Manticoresearch\\Buddy\\Plugin\\ShowIndexer\\": "src/"
 		}
 	},
 	"authors": [

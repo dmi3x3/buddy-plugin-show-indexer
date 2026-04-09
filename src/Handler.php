@@ -1,50 +1,71 @@
 <?php declare(strict_types=1);
 
-/*
-  Copyright (c) 2023, Manticore Software LTD (https://manticoresearch.com)
-
-  This program is free software; you can redistribute it and/or modify
-  it under the terms of the GNU General Public License version 2 or any later
-  version. You should have received a copy of the GPL license along with this
-  program; if you did not, you can find it at http://www.gnu.org/
-*/
-namespace Manticoresearch\Buddy\Plugin\Template;
+namespace Manticoresearch\Buddy\Plugin\ShowIndexer;
 
 use Manticoresearch\Buddy\Core\Plugin\BaseHandler;
+use Manticoresearch\Buddy\Core\Task\Column;
 use Manticoresearch\Buddy\Core\Task\Task;
 use Manticoresearch\Buddy\Core\Task\TaskResult;
-use RuntimeException;
-use parallel\Runtime;
 
 final class Handler extends BaseHandler {
+
 	/**
-	 * Initialize the executor
-	 *
-	 * @param Payload $payload
-	 * @return void
+	 * Конструктор (пустой, т.к. Payload не содержит параметров)
 	 */
 	public function __construct(public Payload $payload) {
 	}
 
-  /**
-	 * Process the request
-	 *
-	 * @return Task
-	 * @throws RuntimeException
+	/**
+	 * Основной метод обработки запроса
 	 */
-	public function run(Runtime $runtime): Task {
-		// TODO: your logic goes into closure and should return TaskResult as response
+	public function run(): Task {
 		$taskFn = static function (): TaskResult {
-			return TaskResult::none();
+			$indexerPath = '/usr/bin/indexer';
+			
+			// Проверка наличия бинарника
+			if (!file_exists($indexerPath)) {
+				return TaskResult::withError("Indexer binary not found at {$indexerPath}");
+			}
+
+			// Формируем команду: --all переиндексирует всё, --rotate уведомляет searchd
+			// 2>&1 перенаправляет ошибки в стандартный вывод
+			$command = escapeshellcmd($indexerPath) . ' --all --rotate 2>&1';
+
+			$output = [];
+			$returnCode = 0;
+			exec($command, $output, $returnCode);
+			$outputStr = implode("\n", $output);
+
+			// Если команда завершилась с ошибкой
+			if ($returnCode !== 0) {
+				return TaskResult::withError(
+					"Indexer failed with code {$returnCode}: " . substr($outputStr, 0, 500)
+				);
+			}
+
+			// Формируем успешный ответ
+			// Возвращаем краткий статус и полный вывод в отдельной колонке
+			$row = [
+				'status' => 'OK',
+				'command' => 'indexer --all --rotate',
+				'message' => 'Rotation completed',
+				'output' => $outputStr ?: 'No output',
+			];
+
+			return TaskResult::withRow($row)
+				->column('status', Column::String)
+				->column('command', Column::String)
+				->column('message', Column::String)
+				->column('output', Column::String);
 		};
 
-		return Task::createInRuntime(
-			$runtime, $taskFn, []
-		)->run();
+		// Создаём и запускаем задачу
+		// Пустой массив [] — параметры для сериализации (не нужны, т.к. всё в замыкании)
+		return Task::create($taskFn, [])->run();
 	}
 
 	/**
-	 * @return array<string>
+	 * Возвращает свойства хендлера для фреймворка
 	 */
 	public function getProps(): array {
 		return [];
